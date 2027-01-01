@@ -301,6 +301,7 @@ if(isTouch) document.body.classList.add('touch');
 const DEF={ sensMouse:1, sensTouch:1, sndOn:true, cam:'first', quality:'auto', flash:true };
 let S={...DEF};
 try{ const saved=JSON.parse(localStorage.getItem('deadlight_v1')||'null'); if(saved) S={...DEF,...saved}; }catch(e){}
+S.cam='first'; // first-person is enforced at boot (saved third-person from older versions must not override); V still toggles within a session
 function saveSettings(){ try{ localStorage.setItem('deadlight_v1',JSON.stringify(S)); }catch(e){} }
 
 /* ============ renderer / scene ============ */
