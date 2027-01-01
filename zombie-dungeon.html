@@ -298,7 +298,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in wind
 if(isTouch) document.body.classList.add('touch');
 
 /* ============ settings ============ */
-const DEF={ sensMouse:1, sensTouch:1, sndOn:true, cam: isTouch?'first':'third', quality:'auto', flash:true };
+const DEF={ sensMouse:1, sensTouch:1, sndOn:true, cam:'first', quality:'auto', flash:true };
 let S={...DEF};
 try{ const saved=JSON.parse(localStorage.getItem('deadlight_v1')||'null'); if(saved) S={...DEF,...saved}; }catch(e){}
 function saveSettings(){ try{ localStorage.setItem('deadlight_v1',JSON.stringify(S)); }catch(e){} }
@@ -1540,7 +1540,11 @@ function tryShoot(){
   myRec.fireCd=1/def.rate;
   myRec.mag[myRec.weapon]--;
   myRec.stats.shots++;
-  eyePos(_eye); forwardVec(_dir);
+  // shots originate from the camera/reticle line (not the character eye),
+  // so impacts always match the crosshair in both FP and TP views
+  camera.updateMatrixWorld();
+  camera.getWorldPosition(_eye);
+  camera.getWorldDirection(_dir);
   _right.set(Math.cos(yaw),0,-Math.sin(yaw));
   _upv.setFromMatrixColumn(camera.matrixWorld,1);
   const gun=activeGunObject();
@@ -1568,7 +1572,12 @@ function tryShoot(){
       } else if(hit.type==='wall'||hit.type==='floor') spawnSparks(hit.point,0xcccccc,4);
       netSend({t:'shot',weapon:myRec.weapon,origin:[_eye.x,_eye.y,_eye.z],dir:[dir.x,dir.y,dir.z]});
     }
-    spawnTracer(muzzleOrigin.clone(),endPoint.clone(),def.color);
+    // tracer: converge quickly onto the reticle ray so bullets visibly
+    // come from the crosshair line instead of drifting in from the muzzle
+    const shotLen=_eye.distanceTo(endPoint);
+    const convPoint=_eye.clone().addScaledVector(dir,Math.min(2.2,shotLen*0.6));
+    const tracerFrom=muzzleOrigin.clone().lerp(convPoint,0.85);
+    spawnTracer(tracerFrom,endPoint.clone(),def.color);
   }
   if(gun&&gun.userData.flash){ const fl=gun.userData.flash; fl.visible=true; fl.material.rotation=Math.random()*Math.PI*2; fl.userData.age=0; }
   muzzleLight.position.copy(muzzleOrigin); muzzleLight.intensity=myRec.weapon==='scatter'?26:14;
@@ -2147,7 +2156,8 @@ function authorityApplyShot(shooterId,origin,dir,weapon,isLocalShooter){
     rec.stats.shots++;
     const dy=rec.pos.y+1.62;
     const dEye=Math.hypot(origin.x-rec.pos.x,origin.y-dy,origin.z-rec.pos.z);
-    if(dEye>4.5) return {point:origin.clone().addScaledVector(dir,def.range)};
+    // shot origin is the shooter's camera (TP camera sits up to ~6m behind the head), plus latency slack
+    if(dEye>8.5) return {point:origin.clone().addScaledVector(dir,def.range)};
   }
   const hit=raycastShot(origin,dir,def.range,zombieListNow(),mission.doors);
   if(hit.entity){
